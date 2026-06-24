@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src https://google.serper.dev; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self';">
 <title>SMART KONOHA V1🚀</title>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css">
-<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.11/marked.min.js" integrity="sha384-y8zv/gOzlx/9tuZY353SDS6qzs+VETozJn1zi0aOAssCDCUWznjXyzrchNLn6PTA" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" integrity="sha384-wH75j6z1lH97ZOpMOInqhgKzFkAInZPPSPlZpYKYTOqsaizPvhQZmAtLcPKXpLyH" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" integrity="sha384-Rv68Y7adOjMMJc1/xFMcdNvXre/HF51to4GZjBALmXr7ABnVl5V4UajJwBu7zbhN" crossorigin="anonymous"></script>
 
 <style>
 :root{
@@ -218,7 +219,7 @@ input:checked +.slider:before{ transform:translateX(20px); }
 <div id="keyModal">
   <div class="key-box">
     <h3>🔑 Masukkan Serper API Key</h3>
-    <p style="font-size:14px">Daftar gratis di <a href="https://serper.dev" target="_blank">serper.dev</a> → Copy API Key</p>
+    <p style="font-size:14px">Daftar gratis di <a href="https://serper.dev" target="_blank" rel="noopener noreferrer">serper.dev</a> → Copy API Key</p>
     <div style="display:flex; gap:8px; align-items:center;">
       <input type="password" id="apiKeyInput" placeholder="Paste API key kamu di sini" style="flex:1; margin:12px 0;">
       <button onclick="pasteKey()" style="padding:12px; margin:12px 0; background:var(--chakra);" title="Paste dari Clipboard">📋</button>
@@ -274,6 +275,21 @@ input:checked +.slider:before{ transform:translateX(20px); }
 </div>
 
 <script>
+// SECURITY: HTML escape utility to prevent XSS
+function escapeHTML(str) {
+  const div = document.createElement('div');
+  div.appendChild(document.createTextNode(str));
+  return div.innerHTML;
+}
+
+function sanitizeURL(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href;
+  } catch(e) {}
+  return '#';
+}
+
 // LOADING
 const loadingScreen = document.getElementById('loadingScreen');
 const loadingTitle = document.getElementById('loadingTitle');
@@ -438,7 +454,7 @@ function addMsg(content, type, isHTML = false, rank = null, sources = null, spea
       const sourceEl = document.createElement('div');
       sourceEl.className = 'source';
       sourceEl.innerHTML = '🌐 Sumber Google: ' + sources.map((s,i) =>
-        `<a href="${s.link}" target="_blank">[${i+1}] ${s.title}</a>`
+        `<a href="${sanitizeURL(s.link)}" target="_blank" rel="noopener noreferrer">[${i+1}] ${escapeHTML(s.title)}</a>`
       ).join(' ');
       d.appendChild(sourceEl);
     }
@@ -495,6 +511,13 @@ function initApp(key){
   });
 
   initVoice();
+  marked.setOptions({
+    breaks: true,
+    gfm: true,
+    headerIds: false,
+    mangle: false
+  });
+
   loadMemory();
 
   if(memory.length === 0){
@@ -615,7 +638,7 @@ async function handleFileUpload(e, type){
 function updateFilePreview(){
   filePreview.innerHTML = currentFiles.map((f,i) =>
     `<div class="file-preview">
-      <span>${f.type === 'image'? '🖼️' : f.type === 'video'? '🎥' : '📁'} ${f.name}</span>
+      <span>${f.type === 'image'? '🖼️' : f.type === 'video'? '🎥' : '📁'} ${escapeHTML(f.name)}</span>
       <button onclick="removeFile(${i})" style="padding:3px 8px; font-size:11px">❌</button>
     </div>`
   ).join('');
