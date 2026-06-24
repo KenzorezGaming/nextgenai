@@ -385,19 +385,36 @@ const RANKS = ['D-Rank','C-Rank','B-Rank','A-Rank','S-Rank'];
 function loadMemory(){
   const saved = localStorage.getItem('konoha_memory');
   if(saved){
-    memory = JSON.parse(saved);
-    memory.forEach(msg => {
-      if(msg.role === 'user'){
-        addMsg(msg.content, 'user', false, null, null, false);
-      } else {
-        addMsg(msg.content, 'ai', true, getRank(msg.content), msg.sources, false);
-      }
-    });
+    try {
+      memory = JSON.parse(saved);
+      if(!Array.isArray(memory)){ memory = []; throw new Error('Data bukan array'); }
+      memory.forEach(msg => {
+        if(msg.role === 'user'){
+          addMsg(msg.content, 'user', false, null, null, false);
+        } else {
+          addMsg(msg.content, 'ai', true, getRank(msg.content), msg.sources, false);
+        }
+      });
+    } catch(e) {
+      console.error('loadMemory error:', e);
+      memory = [];
+      localStorage.removeItem('konoha_memory');
+      addMsg('⚠️ Data chat lama korup, shinobi. Chat direset otomatis 🍃', 'ai', false, 'D-Rank', null, false);
+    }
   }
 }
 
 function saveMemory(){
-  localStorage.setItem('konoha_memory', JSON.stringify(memory));
+  try {
+    localStorage.setItem('konoha_memory', JSON.stringify(memory));
+  } catch(e) {
+    console.error('saveMemory error:', e);
+    addMsg('⚠️ Penyimpanan penuh, shinobi! 🌀 Chat terlama akan dihapus.', 'ai', false, 'D-Rank', null, false);
+    memory.splice(0, 4);
+    try { localStorage.setItem('konoha_memory', JSON.stringify(memory)); } catch(e2) {
+      console.error('saveMemory retry failed:', e2);
+    }
+  }
 }
 
 text.addEventListener('input', () => {
@@ -446,7 +463,16 @@ function addMsg(content, type, isHTML = false, rank = null, sources = null, spea
     copy.className = 'copy-btn';
     copy.innerText = '📋';
     copy.title = 'Copy';
-    copy.onclick = () => navigator.clipboard.writeText(d.innerText);
+    copy.onclick = () => {
+      navigator.clipboard.writeText(d.innerText).then(() => {
+        copy.innerText = '✅';
+        setTimeout(() => { copy.innerText = '📋'; }, 1500);
+      }).catch(err => {
+        console.error('Copy gagal:', err);
+        copy.innerText = '❌';
+        setTimeout(() => { copy.innerText = '📋'; }, 1500);
+      });
+    };
     d.appendChild(copy);
 
     const speakBtn = document.createElement('button');
@@ -573,13 +599,21 @@ function toggleVoice(){
 
 // TEXT TO SPEECH 🔊
 function speakText(textContent){
-  speechSynthesis.cancel();
-  const cleanText = textContent.replace(/[*_`#\[\]]/g, '').replace(/🍃|🔥|⚡|🌀|💨|👊|✨|🗡️|🙏|💥|🌐|📁|🖼️|🎥|🎤|🔴|📋|🔊|⚡/g, '');
-  const utterance = new SpeechSynthesisUtterance(cleanText);
-  utterance.lang = 'id-ID';
-  utterance.rate = 1.1;
-  utterance.pitch = 1;
-  speechSynthesis.speak(utterance);
+  try {
+    speechSynthesis.cancel();
+    const cleanText = textContent.replace(/[*_`#\[\]]/g, '').replace(/🍃|🔥|⚡|🌀|💨|👊|✨|🗡️|🙏|💥|🌐|📁|🖼️|🎥|🎤|🔴|📋|🔊|⚡/g, '');
+    if(!cleanText.trim()) return;
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = 'id-ID';
+    utterance.rate = 1.1;
+    utterance.pitch = 1;
+    utterance.onerror = (e) => {
+      console.error('Speech error:', e.error);
+    };
+    speechSynthesis.speak(utterance);
+  } catch(e) {
+    console.error('speakText error:', e);
+  }
 }
 
 // FILE UPLOAD HANDLER
@@ -597,6 +631,10 @@ async function handleFileUpload(e, type){
       updateFilePreview();
       addMsg(`${getRandomEmote()} File ${type} "${file.name}" siap dikirim! 🍃`, "ai", false, 'B-Rank', null, true);
     };
+    reader.onerror = () => {
+      console.error('FileReader error:', reader.error);
+      addMsg(`⚠️ Gagal baca ${type} "${file.name}" shinobi! 🌀 Error: ${reader.error?.message || 'Unknown'}`, 'ai', false, 'D-Rank', null, true);
+    };
     reader.readAsDataURL(file);
   } else {
     const reader = new FileReader();
@@ -605,6 +643,10 @@ async function handleFileUpload(e, type){
       currentFiles.push(fileObj);
       updateFilePreview();
       addMsg(`${getRandomEmote()} File "${file.name}" udah dibaca! Isi ${fileObj.content.length} karakter 🔥`, "ai", false, 'B-Rank', null, true);
+    };
+    reader.onerror = () => {
+      console.error('FileReader error:', reader.error);
+      addMsg(`⚠️ Gagal baca file "${file.name}" shinobi! 🌀 Error: ${reader.error?.message || 'Unknown'}`, 'ai', false, 'D-Rank', null, true);
     };
     reader.readAsText(file);
   }
@@ -643,53 +685,56 @@ async function send(forceBrowse = false) {
   voiceBtn.disabled = true;
   speechSynthesis.cancel();
 
-  await askAI(msg, forceBrowse);
-
-  currentFiles = [];
-  filePreview.innerHTML = '';
-  sendBtn.disabled = false;
-  browseBtn.disabled = false;
-  voiceBtn.disabled = false;
+  try {
+    await askAI(msg, forceBrowse);
+  } catch(e) {
+    console.error('send error:', e);
+    addMsg('⚠️ Terjadi kesalahan tak terduga, shinobi! 🌀 Error: ' + e.message, 'ai', false, 'D-Rank', null, true);
+  } finally {
+    currentFiles = [];
+    filePreview.innerHTML = '';
+    sendBtn.disabled = false;
+    browseBtn.disabled = false;
+    voiceBtn.disabled = false;
+  }
 }
 
 // GOOGLE SEARCH VIA SERPER 🔥
 async function searchGoogle(query) {
-  try {
-    const res = await fetch('https://google.serper.dev/search', {
-      method: 'POST',
-      headers: {
-        'X-API-KEY': SERPER_KEY,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({q: query, num: 5, hl: 'id', gl: 'id'})
-    });
-    if(!res.ok) throw new Error('Search gagal');
-    const data = await res.json();
-    const results = [];
-    let summary = '';
-
-    if(data.answerBox){
-      summary += (data.answerBox.answer || data.answerBox.snippet || data.answerBox.title) + ' ';
-      if(data.answerBox.link) results.push({title: data.answerBox.title || 'Jawaban Langsung', link: data.answerBox.link});
-    }
-
-    if(data.knowledgeGraph){
-      summary += (data.knowledgeGraph.description || '') + ' ';
-      if(data.knowledgeGraph.website) results.push({title: data.knowledgeGraph.title, link: data.knowledgeGraph.website});
-    }
-
-    if(data.organic){
-      data.organic.slice(0,4).forEach(r => {
-        summary += r.snippet + ' ';
-        results.push({title: r.title, link: r.link});
-      });
-    }
-
-    return {summary: summary.trim(), sources: results};
-  } catch(e){
-    console.error(e);
-    return null;
+  const res = await fetch('https://google.serper.dev/search', {
+    method: 'POST',
+    headers: {
+      'X-API-KEY': SERPER_KEY,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({q: query, num: 5, hl: 'id', gl: 'id'})
+  });
+  if(!res.ok){
+    const body = await res.text().catch(() => '');
+    throw new Error(`Search gagal (HTTP ${res.status}): ${body || res.statusText}`);
   }
+  const data = await res.json();
+  const results = [];
+  let summary = '';
+
+  if(data.answerBox){
+    summary += (data.answerBox.answer || data.answerBox.snippet || data.answerBox.title) + ' ';
+    if(data.answerBox.link) results.push({title: data.answerBox.title || 'Jawaban Langsung', link: data.answerBox.link});
+  }
+
+  if(data.knowledgeGraph){
+    summary += (data.knowledgeGraph.description || '') + ' ';
+    if(data.knowledgeGraph.website) results.push({title: data.knowledgeGraph.title, link: data.knowledgeGraph.website});
+  }
+
+  if(data.organic){
+    data.organic.slice(0,4).forEach(r => {
+      summary += r.snippet + ' ';
+      results.push({title: r.title, link: r.link});
+    });
+  }
+
+  return {summary: summary.trim(), sources: results};
 }
 
 async function askAI(msg, forceBrowse) {
@@ -726,7 +771,16 @@ async function askAI(msg, forceBrowse) {
         dots = (dots + 1) % 4;
         thinkingMsg.innerText = "🌐Browsing Google" + ".".repeat(dots);
       }, 300);
-      searchData = await searchGoogle(msg + fileContext);
+      try {
+        searchData = await searchGoogle(msg + fileContext);
+      } catch(searchErr) {
+        console.error('searchGoogle error:', searchErr);
+        clearInterval(thinkingInterval);
+        document.body.classList.remove('thinking');
+        thinkingMsg.remove();
+        addMsg(`⚠️ Gagal browsing Google, shinobi! 🌀 ${searchErr.message}`, 'ai', false, 'D-Rank', null, true);
+        return;
+      }
     }
 
     clearInterval(thinkingInterval);
@@ -740,15 +794,21 @@ async function askAI(msg, forceBrowse) {
       reply = `${getRandomEmote()} Nih hasil investigasi dari Google, shinobi! 🔍💨\n\n${searchData.summary}${fileContext? '\n\n📁 File sudah dianalisis juga!' : ''}\n\n${getRandomEmote()} Data fresh dari KonohaNet! Misi selesai ⚡`;
       sources = searchData.sources;
     } else if(forceBrowse){
-      reply = `${getRandomEmote()} Waduh shinobi, KonohaNet lagi gangguan 🌀 Cek API key kamu di serper.dev ya! Atau kuota abis 💨`;
+      reply = `${getRandomEmote()} Pencarian berhasil tapi nggak ada hasil, shinobi 🌀 Coba kata kunci lain! 💨`;
     } else {
       reply = `${getRandomEmote()} ${getOfflineAnswer(msg + fileContext)} ${getRandomEmote()}`;
     }
 
-    const html = marked.parse(reply);
+    let html;
+    try {
+      html = marked.parse(reply);
+    } catch(parseErr) {
+      console.error('marked.parse error:', parseErr);
+      html = reply;
+    }
     const rank = getRank(reply);
     addMsg(html, "ai", true, rank, sources, true);
-    if(rank === 'S-Rank') confetti({particleCount:100, spread:70, origin:{y:0.8}});
+    try { if(rank === 'S-Rank') confetti({particleCount:100, spread:70, origin:{y:0.8}}); } catch(e) { console.error('confetti error:', e); }
 
     memory.push({role: "user", content: msg + fileContext});
     memory.push({role: "assistant", content: reply, sources: sources});
@@ -759,7 +819,7 @@ async function askAI(msg, forceBrowse) {
     clearInterval(thinkingInterval);
     document.body.classList.remove('thinking');
     thinkingMsg.remove();
-    addMsg("⚠️ Jutsu gagal, shinobi! 🌀 Cek API key atau koneksi kamu ya! Error: " + e.message, "ai", false, 'D-Rank', null, true);
+    addMsg("⚠️ Jutsu gagal, shinobi! 🌀 Error: " + e.message, "ai", false, 'D-Rank', null, true);
   }
 }
 
